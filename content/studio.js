@@ -223,6 +223,7 @@
       else other.push(l);
     }
     const isrc = (textOf(row).match(/\b([A-Z]{2}[A-Z0-9]{3}\d{7})\b/) || [])[1] || '';
+    const actionLit = selectActionIn(row).some((b) => !isDisabled(b)); // nút "Chọn cách giải quyết" còn sáng (chưa bị mờ)
     const canDispute = selectActionIn(row).some((b) => !isDisabled(b)) && !status; // nút "Take action" bị mờ = đã giải trình / không làm được
     return {
       idx,
@@ -233,6 +234,7 @@
       status,
       isrc,
       canDispute,
+      actionLit,
       raw: lines.join(' | ').slice(0, 400),
     };
   }

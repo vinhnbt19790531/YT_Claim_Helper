@@ -10,13 +10,6 @@
   <header class="top">
     <div class="brand">YT Claim Helper</div>
     <div id="summary" class="summary">Chưa có dữ liệu</div>
-    <label class="ww" title="Trình duyệt này: dùng tab Studio/DistroKid trong cửa sổ đang mở (tab sẽ được chuyển tới khi chạy). Cửa sổ mới: mở 1 cửa sổ riêng để chạy, bạn dùng tab khác thoải mái — đừng thu nhỏ cửa sổ đó.">
-      Chạy ở
-      <select id="runWhere" class="small fit">
-        <option value="window">Cửa sổ mới riêng (vẫn dùng tab khác được)</option>
-        <option value="tab">Trình duyệt này (tab đang mở)</option>
-      </select>
-    </label>
     <label class="dry" title="Bật: chỉ điền thử, KHÔNG bấm DONE / Gửi. Tắt để chạy thật.">
       <input type="checkbox" id="dryRun" checked>
       <span>Chạy thử (không bấm gửi)</span>
@@ -40,6 +33,16 @@
 
   <!-- BƯỚC 1 -->
   <section class="card" id="step1">
+    <p class="hint">Mở hộp “Tổng quan về thông báo xác nhận quyền sở hữu” của video trên YouTube Studio, rồi bấm nút bên dưới. Chỉ lấy những bài mà nút “Chọn cách giải quyết” còn sáng.</p>
+    <div class="row">
+      <button id="listSongsBtn" class="btn primary">Lấy DS bài hát</button>
+    </div>
+    <div id="songsInfo" class="info"></div>
+    <textarea id="songsList" rows="10" readonly placeholder="Danh sách tên bài hát sẽ hiện ở đây (mỗi dòng một bài)"></textarea>
+    <div class="row">
+      <button id="copySongsBtn" class="btn small">Copy</button>
+    </div>
+    <div id="oldStep1" hidden>
     <p class="hint">Mở YouTube Studio (đã đăng nhập). Extension tự vào trang Nội dung, tìm video có thông báo ở cột “Thông báo” rồi đọc từng claim.</p>
     <div class="row">
       <button id="scanAllBtn" class="btn primary">Quét cả kênh</button>
@@ -59,21 +62,30 @@
         <label class="inline"><input type="checkbox" id="pasteMerge"> Gộp với dữ liệu hiện có</label>
       </div>
     </div>
+    </div>
   </section>
 
   <!-- BƯỚC 2 -->
   <section class="card" id="step2">
+    <label class="lbl" for="catalogPaste">Dán danh sách bài thủ công</label>
+    <textarea id="catalogPaste" rows="10" placeholder="Dòng 1: URL video YouTube&#10;Từ dòng 2: mỗi dòng một tên bài hát&#10;&#10;Ví dụ:&#10;https://www.youtube.com/watch?v=xxxxxxxxxxx&#10;Vol 1. Khởi Hành Lúc Ban Mai&#10;Vol 1. Bóng Mây Ngang Đồi"></textarea>
+    <div class="row">
+      <button id="checkAllowBtn" class="btn">Kiểm tra</button>
+      <button id="allowBtn" class="btn primary">Thêm vào whitelist</button>
+    </div>
+    <div id="allowCheckInfo" class="info"></div>
+    <div id="allowCheck" class="claims"></div>
+    <div id="oldStep2" hidden>
     <div class="row">
       <button id="readCatalogBtn" class="btn">Đọc danh sách bài</button>
       <button id="refreshAllowBtn" class="btn" title="Tải lại trang DistroKid và đọc lại bài nào đã allowlist, bài nào chưa">↻ Làm mới trạng thái</button>
-      <button id="allowBtn" class="btn primary">Điền allowlist…</button>
     </div>
     <label class="inline adv"><input type="checkbox" id="advanced"> Nâng cao</label>
     <div id="advBox" hidden>
     <div id="catalogInfo" class="info"></div>
     <details class="sub">
       <summary>Dán danh sách bài thủ công</summary>
-      <textarea id="catalogPaste" rows="4" placeholder="Mỗi dòng một bài, như trong menu DistroKid:&#10;Vol 1. Khởi Hành Lúc Ban Mai (isrc: QTAF22629495)"></textarea>
+      
       <button id="catalogPasteBtn" class="btn small">Nạp danh sách bài</button>
     </details>
     </div>
@@ -105,6 +117,7 @@
       <span id="selCount" class="muted"></span>
     </div>
     <div id="claimList" class="claims"><div class="empty">Chưa có claim. Quét ở bước 1 hoặc dán JSON.</div></div>
+    </div>
   </section>
 
   <!-- BƯỚC 3 -->

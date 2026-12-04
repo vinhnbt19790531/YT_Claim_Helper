@@ -320,6 +320,7 @@
   function needTabs() { if (!HAS_TABS) throw new Error('Chỉ chạy được khi mở trong extension (side panel).'); }
 
   // Cửa sổ làm việc riêng: chạy ở đó để bạn dùng tab khác thoải mái (không giật tab về).
+  const WORK_WINDOW = false; // luôn chạy ở tab đang mở của trình duyệt này (đã bỏ tuỳ chọn "cửa sổ mới riêng", bất kể giá trị cũ đã lưu)
   let workWindowId = null;
   async function liveWorkWindow() {
     if (workWindowId == null && chrome.storage.session) {
@@ -330,7 +331,7 @@
   }
   async function getTab(site, { activate = true, here = false } = {}) {
     needTabs();
-    if (state.settings.workWindow !== false && !here) {
+    if (WORK_WINDOW && !here) { // mặc định: chạy ở tab đang mở của trình duyệt này (không còn tuỳ chọn cửa sổ riêng)
       const patterns = SITES[site].patterns;
       let wid = await liveWorkWindow();
       if (wid == null) {
@@ -445,7 +446,7 @@
   }
 
   // ---------------- khung chạy ----------------
-  const ACTION_BTNS = ['clearScanBtn', 'scanAllBtn', 'scanHereBtn', 'readCatalogBtn', 'allowBtn', 'disputeBtn', 'sendDryBtn', 'loadJsonBtn', 'catalogPasteBtn', 'clearBtn', 'probeBtn'];
+  const ACTION_BTNS = ['listSongsBtn', 'checkAllowBtn', 'clearScanBtn', 'scanAllBtn', 'scanHereBtn', 'readCatalogBtn', 'allowBtn', 'disputeBtn', 'sendDryBtn', 'loadJsonBtn', 'catalogPasteBtn', 'clearBtn', 'probeBtn'];
   function progress(i, n, text) {
     $('runProg').max = Math.max(n, 1); $('runProg').value = i;
     if (text) $('runText').textContent = (n ? '(' + i + '/' + n + ') ' : '') + text;
@@ -569,6 +570,24 @@
     });
   }
 
+  // Lấy tên các bài trong hộp claim đang mở mà nút "Chọn cách giải quyết" còn sáng (chưa giải trình / chưa bị mờ)
+  let songNames = [];
+  async function listSongs() {
+    await run('Lấy DS bài hát', async () => {
+      const tab = await getTab('studio', { here: true });
+      await waitReady(tab.id);
+      const r = await send(tab.id, { type: 'readClaims', timeout: 2500, optional: true }, 30000);
+      if (!r.claims.length) throw new Error('Chưa có hộp claim nào đang mở trên tab Studio.\nRê chuột vào ô “Thông báo” của video → bấm “Xem chi tiết” → khi hộp claim hiện ra thì bấm lại nút này.');
+      const lit = r.claims.filter((c) => c.actionLit && c.song);
+      songNames = lit.map((c) => c.song);
+      const url = r.videoId ? Y.videoUrl(r.videoId) : '';
+      const lines = url ? [url, ...songNames] : songNames; // dòng đầu tiên: URL của video
+      $('songsList').value = lines.join('\n');
+      $('songsInfo').textContent = songNames.length + ' bài còn nút “Chọn cách giải quyết” sáng / ' + r.claims.length + ' claim trong hộp' + (r.videoTitle ? ' · ' + r.videoTitle : '');
+      log('Lấy ' + songNames.length + '/' + r.claims.length + ' bài còn sáng của "' + (r.videoTitle || r.videoId || '') + '"');
+    });
+  }
+
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch (e) {
       const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
@@ -634,17 +653,90 @@
     renderAll();
   }
 
+  // Đọc ô "Dán danh sách bài thủ công": dòng 1 = URL video YouTube, từ dòng 2 = mỗi dòng một tên bài.
+  function parseAllowText(text) {
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return { error: 'Ô dán đang trống.\nDòng 1: URL video YouTube. Từ dòng 2: mỗi dòng một tên bài hát.' };
+    const videoId = Y.videoIdFromUrl(lines[0]);
+    if (!videoId) return { error: 'Dòng đầu tiên phải là URL video YouTube (vd: https://www.youtube.com/watch?v=...).' };
+    const seen = new Set(), items = [];
+    for (const l of lines.slice(1)) {
+      const song = l.replace(/^[-•*]\s*/, '').replace(/\s*\(\s*isrc\s*:[^)]*\)\s*$/i, '').trim();
+      if (!song || seen.has(Y.fold(song))) continue;
+      seen.add(Y.fold(song));
+      items.push({ videoId, url: Y.videoUrl(videoId), videoTitle: '', song, claimant: '', isrc: ((l.match(/isrc\s*:\s*([A-Z0-9-]+)/i) || [])[1] || '').toUpperCase(), type: '', impact: '', status: '', canDispute: true, raw: '' });
+    }
+    if (!items.length) return { error: 'Chưa có tên bài hát nào. Từ dòng 2 trở đi, mỗi dòng một tên bài.' };
+    return { videoId, items };
+  }
+
+  // Danh sách kết quả Kiểm tra, mỗi bài một ô tick (chỉ tick được bài đã ghép được và chưa add whitelist) + ô "Chọn tất cả".
+  function syncCheckAll() {
+    const boxes = [...$('allowCheck').querySelectorAll('input[data-key]:not(:disabled)')], all = $('allowCheckAll');
+    if (!all) return;
+    const n = boxes.filter((b) => b.checked).length;
+    all.disabled = !boxes.length; all.checked = !!boxes.length && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+    $('allowCheckCount').textContent = boxes.length ? 'Đã chọn ' + n + '/' + boxes.length + ' bài' : '';
+  }
+  function renderCheckList() {
+    const box = $('allowCheck');
+    if (!checkState) { box.replaceChildren(); return; }
+    const head = '<label class="ritem" style="grid-template-columns:auto 1fr auto"><input type="checkbox" id="allowCheckAll"><span class="t1">Chọn tất cả</span><span id="allowCheckCount" class="muted"></span></label>';
+    box.innerHTML = head + checkState.rows.map((x) => '<label class="ritem' + (x.selectable ? '' : ' disabled') + '" style="grid-template-columns:auto 1fr auto"><input type="checkbox"' + (x.selectable ? ' data-key="' + esc(x.key) + '"' : ' disabled') + '><span class="t1">' + esc(x.title) + '</span>' + badge(x.st[0], x.st[1]) + '</label>').join('');
+    $('allowCheckAll').addEventListener('change', (e) => { box.querySelectorAll('input[data-key]').forEach((b) => { b.checked = e.target.checked; }); syncCheckAll(); });
+    box.querySelectorAll('input[data-key]').forEach((b) => b.addEventListener('change', syncCheckAll));
+    syncCheckAll();
+  }
+  const tickedKeys = () => new Set([...$('allowCheck').querySelectorAll('input[data-key]:checked')].map((el) => el.dataset.key));
+  let checkState = null; // kết quả lần Kiểm tra gần nhất: { videoId, rows }; null = chưa kiểm tra (hoặc ô dán đã đổi)
+  // Nút "Kiểm tra": đọc lại DistroKid rồi cho biết từng bài trong ô dán đã được add whitelist với URL video chưa.
+  async function checkAllow() {
+    const parsed = parseAllowText($('catalogPaste').value);
+    if (parsed.error) { $('catalogPaste').focus(); return alert(parsed.error); }
+    checkState = null; $('allowCheckInfo').textContent = ''; $('allowCheck').replaceChildren();
+    await run('Kiểm tra allowlist', async () => {
+      const tab = await distrokidTab({ reload: true });
+      await waitReady(tab.id);
+      let r = null;
+      for (let i = 0; i < 4; i++) { // trang vừa tải lại: chờ danh sách URL đã allowlist hiện ra
+        r = await send(tab.id, { type: 'readCatalog' }, 30000);
+        if (r.songs.length && r.existing.length) break;
+        await sleep(1500);
+      }
+      if (!r.songs.length) throw new Error('Không thấy menu "Select the song associated with this video". Hãy mở đúng trang YouTube allowlist của DistroKid (có ô YouTube URL).');
+      state.catalog = { songs: r.songs, existing: r.existing, url: r.url, readAt: new Date().toISOString(), refreshedAt: new Date().toISOString() };
+      if (r.hasForm) state.settings.distrokidUrl = r.url;
+      for (const k of Object.keys(state.results.allow)) if (state.results.allow[k].status === 'ok') delete state.results.allow[k]; // chỉ tin trạng thái thật trên DistroKid
+      await save('catalog', 'settings', 'results');
+      const ex = existingSet();
+      const rows = Y.resolveClaims(parsed.items, state.catalog.songs, {}).map((c) => {
+        const title = c.dk ? c.dk.title : c.song, isrc = c.dk && c.dk.isrc ? ' (' + c.dk.isrc + ')' : '';
+        if (!c.dk) return { title: c.song, st: c.match.level === 'ambiguous' ? ['Trùng tên nhiều bài – không xác định được', 'b-err'] : ['Không có trên DistroKid', 'b-err'], ok: false, unk: true, selectable: false };
+        const done = isAllowlisted(c, ex), near = c.source === 'fuzzy' ? ' (gần đúng)' : '';
+        return { title: title + isrc, key: parsed.videoId + '|' + Y.songId(c.dk), selectable: !done, st: done ? ['✓ Đã add whitelist' + near, 'b-ok'] : ['Chưa add whitelist' + near, 'b-warn'], ok: done };
+      });
+      const nOk = rows.filter((x) => x.ok).length, nUnk = rows.filter((x) => x.unk).length;
+      $('allowCheckInfo').innerHTML = '<b>' + nOk + '</b>/' + rows.length + ' bài đã add whitelist · ' + (rows.length - nOk - nUnk) + ' chưa' + (nUnk ? ' · ' + nUnk + ' không xác định' : '');
+      checkState = { videoId: parsed.videoId, rows }; renderCheckList();
+      log('Kiểm tra: ' + nOk + '/' + rows.length + ' bài đã add whitelist cho video ' + parsed.videoId);
+    });
+  }
+
   async function reviewAllow() {
-    if (!state.items.length) return alert('Chưa có claim. Làm bước 1 trước.');
-    if (!state.catalog.songs.length) await readCatalog(); // tự đọc danh sách bài nếu chưa có
+    const parsed = parseAllowText($('catalogPaste').value);
+    if (parsed.error) { $('catalogPaste').focus(); return alert(parsed.error); }
+    await readCatalog(); // luôn đọc lại danh sách bài + URL đã allowlist trên DistroKid cho chính xác
     if (!state.catalog.songs.length) return;
-    const res = resolved();
+    const res = Y.resolveClaims(parsed.items, state.catalog.songs, {});
     const ex = existingSet();
-    const sel = selectedKeys();
-    const useSel = sel.size > 0;
-    const pairs = Y.allowlistPairs(res, ex).filter((p) => !useSel || p.claims.some((c) => sel.has(c.key)));
+    const useSel = false, sel = new Set();
+    let pairs = Y.allowlistPairs(res, ex);
+    if (checkState) { // đã Kiểm tra: chỉ thêm những bài được tick
+      const ticked = tickedKeys();
+      if (!ticked.size) return alert('Chưa tick bài nào. Tick các bài cần thêm (hoặc "Chọn tất cả") rồi bấm lại.');
+      pairs = pairs.filter((p) => ticked.has(p.key));
+    }
     for (const p of pairs) if (!p.already && p.claims.some((c) => isAllowlisted(c, ex))) p.already = true;
-    if (useSel && !pairs.length && !res.some((c) => sel.has(c.key) && c.dk)) return alert('Các claim bạn chọn chưa ghép được với bài nào. Hãy chọn bài ở menu dưới claim rồi thử lại.');
     const rows = pairs.map((p) => {
       const prev = state.results.allow[p.key];
       const doneOk = p.already || (prev && prev.status === 'ok');
@@ -659,9 +751,9 @@
         t3: 'Claim: ' + p.claims.map((c) => c.song + (c.claimant ? ' – ' + c.claimant : '')).join('; '), badges: b,
       };
     });
-    const foreign = res.filter((c) => !c.dk && (!useSel || sel.has(c.key))).map((c) => ({
+    const foreign = res.filter((c) => !checkState && !c.dk && (!useSel || sel.has(c.key))).map((c) => ({
       id: c.key, disabled: true, checked: false, t1: c.videoTitle || c.videoId, t2: '🎵 ' + c.song + (c.claimant ? ' – ' + c.claimant : ''),
-      badges: [[c.match.level === 'ambiguous' ? 'Trùng tên – chọn bài ở bước 2' : 'Bài lạ – không allowlist', 'b-err']],
+      badges: [[c.match.level === 'ambiguous' ? 'Trùng tên với nhiều bài – không tự chọn' : 'Bài lạ – không allowlist', 'b-err']],
     }));
     const dry = state.settings.dryRun;
     openReview({
@@ -723,6 +815,10 @@
         if (i < pairs.length - 1) await sleep(SEL.timing.betweenItems);
       }
     });
+    if (checkState) { // cập nhật trạng thái trong danh sách Kiểm tra cho các bài vừa thêm xong
+      for (const x of checkState.rows) { const r = x.key && state.results.allow[x.key]; if (r && r.status === 'ok') { x.st = ['✓ Đã add whitelist', 'b-ok']; x.ok = true; x.selectable = false; } }
+      renderCheckList();
+    }
   }
 
   // ---------------- BƯỚC 3: giải trình ----------------
@@ -930,6 +1026,14 @@
 
     $('scanAllBtn').addEventListener('click', scanAll);
     $('scanHereBtn').addEventListener('click', scanHere);
+    $('listSongsBtn').addEventListener('click', listSongs);
+    $('copySongsBtn').addEventListener('click', async () => {
+      if (!songNames.length) return alert('Chưa có danh sách bài hát. Bấm “Lấy DS bài hát” trước.');
+      const btn = $('copySongsBtn'); // mờ đi một lát rồi sáng lại để biết đã bấm
+      btn.style.opacity = '0.35'; btn.style.pointerEvents = 'none';
+      setTimeout(() => { btn.style.opacity = ''; btn.style.pointerEvents = ''; }, 700);
+      log((await copyText($('songsList').value)) ? 'Đã copy ' + songNames.length + ' bài hát (kèm URL video).' : 'Không copy được.');
+    });
     $('copyJsonBtn').addEventListener('click', async () => {
       if (!state.items.length) return alert('Chưa có dữ liệu để copy.');
       log((await copyText(exportJson())) ? 'Đã copy JSON (' + state.items.length + ' claim).' : 'Không copy được.');
@@ -987,11 +1091,6 @@
     });
     $('claimFilter').addEventListener('change', renderClaims);
     $('claimSearch').addEventListener('input', renderClaims);
-    $('runWhere').value = state.settings.workWindow !== false ? 'window' : 'tab';
-    $('runWhere').addEventListener('change', async (e) => {
-      state.settings.workWindow = e.target.value === 'window'; await save('settings');
-      log('Chạy ở: ' + (state.settings.workWindow ? 'cửa sổ mới riêng' : 'trình duyệt này (tab đang mở)'));
-    });
     $('reviewSearch').addEventListener('input', () => {
       const q = Y.fold($('reviewSearch').value.trim());
       $('reviewList').querySelectorAll('.ritem').forEach((el) => { el.hidden = !!q && !Y.fold(el.textContent).includes(q); });
@@ -1057,6 +1156,8 @@
       await save('overrides'); renderAll();
     });
     $('allowBtn').addEventListener('click', reviewAllow);
+    $('checkAllowBtn').addEventListener('click', checkAllow);
+    $('catalogPaste').addEventListener('input', () => { if (checkState) { checkState = null; renderCheckList(); $('allowCheckInfo').textContent = ''; } }); // ô dán đổi → kết quả kiểm tra cũ không còn đúng
     $('delShownBtn').addEventListener('click', async () => {
       const list = shownClaims();
       if (!list.length) return;
