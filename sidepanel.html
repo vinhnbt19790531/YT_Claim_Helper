@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YT Claim Helper</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">YT Claim Helper</div>
+    <div id="summary" class="summary">Chưa có dữ liệu</div>
+    <label class="ww" title="Trình duyệt này: dùng tab Studio/DistroKid trong cửa sổ đang mở (tab sẽ được chuyển tới khi chạy). Cửa sổ mới: mở 1 cửa sổ riêng để chạy, bạn dùng tab khác thoải mái — đừng thu nhỏ cửa sổ đó.">
+      Chạy ở
+      <select id="runWhere" class="small fit">
+        <option value="window">Cửa sổ mới riêng (vẫn dùng tab khác được)</option>
+        <option value="tab">Trình duyệt này (tab đang mở)</option>
+      </select>
+    </label>
+    <label class="dry" title="Bật: chỉ điền thử, KHÔNG bấm DONE / Gửi. Tắt để chạy thật.">
+      <input type="checkbox" id="dryRun" checked>
+      <span>Chạy thử (không bấm gửi)</span>
+    </label>
+    <div id="runbar" class="runbar" hidden>
+      <div class="runbar-text"><span id="runText">Đang chạy…</span></div>
+      <progress id="runProg" max="1" value="0"></progress>
+      <button id="stopBtn" class="btn danger small">Dừng</button>
+    </div>
+    <div id="stepbar" class="stepbar" hidden>
+      <div id="stepText" class="steptext"></div>
+      <div class="row"><button id="stepNext" class="btn primary">Next ▶</button><button id="stepStop" class="btn danger small">Dừng</button></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="step1" id="tab1">Lấy DS Claim</button>
+      <button class="tab" role="tab" data-tab="step2" id="tab2">Thêm vào whitelist</button>
+      <button class="tab" role="tab" data-tab="step3" id="tab3">Giải trình</button>
+    </nav>
+  </header>
+
+
+  <!-- BƯỚC 1 -->
+  <section class="card" id="step1">
+    <p class="hint">Mở YouTube Studio (đã đăng nhập). Extension tự vào trang Nội dung, tìm video có thông báo ở cột “Thông báo” rồi đọc từng claim.</p>
+    <div class="row">
+      <button id="scanAllBtn" class="btn primary">Quét cả kênh</button>
+      <button id="scanHereBtn" class="btn" title="Chỉ cho 1 video lẻ: mở hộp claim trước (rê chuột vào ô Thông báo → Xem chi tiết) rồi bấm">Đọc hộp claim đang mở</button>
+    </div>
+    <div id="scanInfo" class="info"></div>
+    <div class="row">
+      <button id="copyJsonBtn" class="btn small">Copy JSON</button>
+      <button id="downloadJsonBtn" class="btn small">Tải file</button>
+      <button id="togglePasteBtn" class="btn small ghost">Dán JSON…</button>
+      <button id="clearScanBtn" class="btn small ghost danger" title="Xoá danh sách claim đã quét. Giữ danh sách bài, ghép tay, kết quả đã gửi (để không gửi trùng).">Xoá kết quả quét</button>
+    </div>
+    <div id="pasteBox" class="paste" hidden>
+      <textarea id="pasteJson" rows="6" placeholder='Dán JSON đã xuất trước đó ({"items":[…]})'></textarea>
+      <div class="row">
+        <button id="loadJsonBtn" class="btn small primary">Nạp</button>
+        <label class="inline"><input type="checkbox" id="pasteMerge"> Gộp với dữ liệu hiện có</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- BƯỚC 2 -->
+  <section class="card" id="step2">
+    <div class="row">
+      <button id="readCatalogBtn" class="btn">Đọc danh sách bài</button>
+      <button id="refreshAllowBtn" class="btn" title="Tải lại trang DistroKid và đọc lại bài nào đã allowlist, bài nào chưa">↻ Làm mới trạng thái</button>
+      <button id="allowBtn" class="btn primary">Điền allowlist…</button>
+    </div>
+    <label class="inline adv"><input type="checkbox" id="advanced"> Nâng cao</label>
+    <div id="advBox" hidden>
+    <div id="catalogInfo" class="info"></div>
+    <details class="sub">
+      <summary>Dán danh sách bài thủ công</summary>
+      <textarea id="catalogPaste" rows="4" placeholder="Mỗi dòng một bài, như trong menu DistroKid:&#10;Vol 1. Khởi Hành Lúc Ban Mai (isrc: QTAF22629495)"></textarea>
+      <button id="catalogPasteBtn" class="btn small">Nạp danh sách bài</button>
+    </details>
+    </div>
+
+    <div class="listhead">
+      <strong>Ghép claim ↔ bài</strong>
+      <span id="claimCount" class="muted"></span>
+    </div>
+    <div class="row">
+      <input id="claimSearch" type="text" class="grow" placeholder="Tìm video / bài / bên claim…">
+      <select id="claimFilter" class="small fit">
+        <option value="all">Tất cả</option>
+        <option value="todo">Chưa giải trình</option>
+        <option value="err">Giải trình lỗi</option>
+        <option value="done">Đã giải trình</option>
+        <option value="review">Cần xem (ghép bài)</option>
+        <option value="foreign">Bài lạ</option>
+        <option value="ok">Đã khớp bài</option>
+        <option value="allowed">Đã allowlist (DistroKid)</option>
+        <option value="notallowed">Chưa allowlist</option>
+        <option value="selected">Đang chọn</option>
+      </select>
+      <button id="delShownBtn" class="btn small ghost danger" title="Xoá các claim đang hiện theo bộ lọc / ô tìm">Xoá mục đang hiện</button>
+    </div>
+    <div id="allowHint" class="hint" hidden></div>
+    <div class="row selbar">
+      <button id="selShownBtn" class="btn small" title="Tick tất cả claim đang hiện theo bộ lọc / ô tìm">Chọn mục đang hiện</button>
+      <button id="selNoneClaimBtn" class="btn small ghost">Bỏ chọn hết</button>
+      <span id="selCount" class="muted"></span>
+    </div>
+    <div id="claimList" class="claims"><div class="empty">Chưa có claim. Quét ở bước 1 hoặc dán JSON.</div></div>
+  </section>
+
+  <!-- BƯỚC 3 -->
+  <section class="card" id="step3">
+    <p class="hint">Làm được ngay sau bước 1, không cần bước 2. Nếu đã đọc danh sách bài DistroKid thì bài lạ không được tick sẵn.</p>
+    <details class="sub" id="tplBox">
+      <summary>Nội dung giải trình &amp; chữ ký</summary>
+      <label class="lbl">Nội dung (biến: {signature} {song} {isrc} {videoUrl} {videoTitle} {claimant})</label>
+      <textarea id="tpl" rows="9"></textarea>
+      <div class="grid2">
+        <div>
+          <label class="lbl">Chữ ký (cuối thư)</label>
+          <input id="signature" type="text" placeholder="vd: Music Box Free">
+        </div>
+        <div>
+          <label class="lbl">Họ tên đầy đủ (ô chữ ký của YouTube)</label>
+          <input id="fullName" type="text" placeholder="Tên thật dùng làm chữ ký">
+        </div>
+      </div>
+      <label class="lbl">Lý do chọn trong form (thứ tự ưu tiên, mỗi dòng một từ khoá)</label>
+      <textarea id="reasons" rows="4"></textarea>
+      <div class="row">
+        <button id="resetTplBtn" class="btn small ghost">Mẫu mặc định</button>
+        <span id="savedHint" class="muted"></span>
+      </div>
+      <label class="lbl">Xem trước</label>
+      <pre id="preview" class="preview"></pre>
+    </details>
+    <label class="inline adv" title="Dừng trước mỗi bước của form giải trình để bạn xem trên Studio, bấm Next mới đi tiếp"><input type="checkbox" id="stepMode"> Duyệt từng bước (bấm Next để đi tiếp)</label>
+    <div class="row">
+      <button id="disputeBtn" class="btn primary">Giải trình…</button>
+      <button id="sendDryBtn" class="btn" hidden title="Gửi thật đúng những claim vừa chạy thử OK (có bước xem lại)">Gửi thật các mục chạy thử OK</button>
+    </div>
+    <div id="disputeInfo" class="info"></div>
+  </section>
+
+  <section class="card">
+    <details class="sub">
+      <summary>Nhật ký &amp; công cụ</summary>
+      <div class="row">
+        <button id="copyLogBtn" class="btn small">Copy nhật ký</button>
+        <button id="probeBtn" class="btn small" title="Đếm phần tử tìm thấy trên tab Studio — dùng khi cần sửa lib/selectors.js">Kiểm tra selector Studio</button>
+        <button id="clearBtn" class="btn small danger ghost" title="Xoá hết: claim, danh sách bài, ghép tay, kết quả (giữ nội dung + chữ ký)">Xoá tất cả</button>
+      </div>
+      <pre id="log" class="log"></pre>
+    </details>
+  </section>
+
+  <!-- Hộp xem lại trước khi chạy hàng loạt -->
+  <div id="review" class="overlay" hidden>
+    <div class="sheet">
+      <h3 id="reviewTitle">Xem lại</h3>
+      <div id="reviewVideo" class="rvideo" hidden></div>
+      <p id="reviewNote" class="hint"></p>
+      <input id="reviewSearch" type="text" placeholder="Lọc danh sách: tên video / bài / bên claim…">
+      <div class="row">
+        <button id="selAllBtn" class="btn small ghost">Chọn hết</button>
+        <button id="selNoneBtn" class="btn small ghost">Bỏ hết</button>
+        <span id="reviewCount" class="muted"></span>
+      </div>
+      <div id="reviewList" class="rlist"></div>
+      <div class="row end">
+        <button id="reviewCancel" class="btn">Huỷ</button>
+        <button id="reviewOk" class="btn primary">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/core.js"></script>
+  <script src="lib/selectors.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

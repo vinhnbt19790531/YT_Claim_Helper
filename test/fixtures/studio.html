@@ -1,0 +1,178 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>YouTube Studio (giả lập)</title>
+<style>
+  body{font-family:sans-serif;margin:0;padding:20px;background:#fff}
+  ytcp-video-row, tp-yt-paper-dialog, tp-yt-paper-item, ytcp-button { display:block }
+  ytcp-video-row{display:flex;gap:20px;padding:12px;border-bottom:1px solid #ddd}
+  .claims{border:1px solid #ccc;padding:10px}
+  .crow{display:flex;gap:20px;align-items:center;padding:14px 0;border-top:1px solid #eee}
+  ytcp-button{display:inline-block;border:1px solid #888;border-radius:16px;padding:6px 12px;cursor:pointer}
+  ytcp-button[disabled]{opacity:.4}
+  .menu{position:absolute;background:#fff;border:1px solid #999;padding:4px}
+  tp-yt-paper-item{padding:6px 12px;cursor:pointer}
+  tp-yt-paper-dialog{position:fixed;top:60px;left:60px;right:60px;background:#fafafa;border:2px solid #333;padding:16px;z-index:10}
+  .overview{position:fixed;top:20px;left:20px;right:20px;bottom:20px;background:#eee;border:2px solid #333;padding:16px;z-index:5}
+  .menu{z-index:8}
+  ytcp-video-row > *{flex:1}
+  [role=radio],[role=checkbox]{display:block;padding:4px;cursor:pointer}
+  [aria-checked=true]::before{content:'● '}
+</style></head>
+<body>
+<div id="app"></div>
+<script>
+const VIDEOS = [
+  { id: 'EfiYAyMxb64', title: 'Vol 1 – Nhạc Relax Sáo Trúc', restr: 'Có thể bị hạn chế', claims: [
+    { song: 'Dấu Chân Trên Lối Cỏ', claimant: 'DistroKid' },
+    { song: 'Nắng Xiên Qua Khung Cửa', claimant: 'DistroKid' }] },
+  { id: 'AAAAAAAAAAA', title: 'Vol 1: Nhạc Relax Thanh Tịnh - Sáo Trúc & Piano Thư Giãn Dễ Ngủ', restr: 'Có thể bị hạn chế', claims: [
+    { song: 'Overdrive', claimant: 'HHH3' }] },
+  { id: 'BBBBBBBBBBB', title: 'Video không có claim', restr: '—', claims: [] },
+];
+const PAGE2 = [
+  { id: 'CCCCCCCCCCC', title: 'Vol 3 – Mưa Chiều', restr: 'Bản quyền', claims: [
+    { song: 'Tiếng Mưa Ngoài Hiên Cũ', claimant: 'Music Box' }] },
+];
+const ALL = VIDEOS.concat(PAGE2);
+// Studio thật: ytcp-button > ytcp-button-shape > button > div(chữ). Bọc lại mọi ytcp-button cho giống.
+new MutationObserver(() => {
+  document.querySelectorAll('ytcp-button:not([data-wrapped])').forEach((b) => {
+    b.setAttribute('data-wrapped', '');
+    const label = b.innerHTML;
+    // Lớp phủ trong suốt nằm trên chữ (như yt-touch-feedback-shape thật) — bấm thật sẽ trúng lớp này.
+    b.setAttribute('tabindex', '-1'); b.innerHTML = '<div style="display:contents"><ytcp-button-shape><button class="yt-spec-button-shape-next" style="position:relative" aria-label="' + b.textContent.trim() + '"><div class="yt-spec-button-shape-next__button-text-content">' + label + '</div><yt-touch-feedback-shape aria-hidden="true" class="ytSpecTouchFeedbackShapeHost" style="position:absolute;inset:0;display:block"><div class="ytSpecTouchFeedbackShapeStroke" style="position:absolute;inset:0"></div><div class="ytSpecTouchFeedbackShapeFill" style="position:absolute;inset:0"></div></yt-touch-feedback-shape></button></ytcp-button-shape></div>';
+  });
+}).observe(document.documentElement, { childList: true, subtree: true });
+const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k) || '[]') : localStorage.setItem(k, JSON.stringify(v));
+const app = document.getElementById('app');
+const path = location.pathname;
+
+if (path === '/' ) {
+  setTimeout(() => { history.replaceState(null, '', '/channel/UCtest123/dashboard'); app.textContent = 'Trang tổng quan kênh'; }, 300);
+} else if (/\/videos/.test(path)) {
+  let page = 0;
+  const render = () => {
+    const rows = page === 0 ? VIDEOS : PAGE2;
+    app.innerHTML = '<h2>Nội dung của kênh</h2><div class="hdr">Video | Thông báo | Chế độ hiển thị</div>' + rows.map(v =>
+      `<ytcp-video-row data-id="${v.id}"><a id="video-title" href="/video/${v.id}/edit">${v.title}</a><div class="tablecell-restrictions"><span class="ico">ⓘ</span> <span class="txt">${v.restr}</span></div><div>Công khai</div></ytcp-video-row>`).join('') +
+      `<ytcp-button id="navigate-after" ${page === 1 ? 'disabled aria-disabled="true"' : ''}>›</ytcp-button>`;
+    app.querySelectorAll('ytcp-video-row').forEach(row => {
+      const v = ALL.find(x => x.id === row.dataset.id);
+      if (!v.claims.length) return;
+      const cell = row.querySelector('.tablecell-restrictions');
+      cell.addEventListener('mouseenter', () => showTip(cell, v));
+    });
+    document.getElementById('navigate-after').onclick = () => { if (page === 0) { app.innerHTML = 'Đang tải…'; setTimeout(() => { page = 1; render(); }, 400); } };
+  };
+  setTimeout(render, 500);
+} else {
+  // Trang /video/<id>/copyright: không biết trang thật có không → giả lập là KHÔNG có bảng claim.
+  app.textContent = 'Chi tiết video';
+}
+
+let tip = null;
+function showTip(cell, v) {
+  if (tip) tip.remove();
+  tip = document.createElement('div'); tip.className = 'tip';
+  const r = cell.getBoundingClientRect();
+  tip.style.cssText = `position:absolute;top:${r.bottom + scrollY}px;left:${r.left}px;background:#333;color:#fff;padding:12px;width:360px`;
+  tip.innerHTML = '<b>Video này có thể bị hạn chế</b><p>Chúng tôi đã phát hiện nội dung được xác nhận quyền sở hữu trong video này.</p><ytcp-button id="see">Xem chi tiết</ytcp-button>';
+  document.body.appendChild(tip);
+  tip.querySelector('#see').onclick = () => { tip.remove(); tip = null; setTimeout(() => renderClaims(v), 400); };
+}
+
+function renderClaims(v) {
+  const disputed = store('disputed');
+  // Hộp claim là [role=dialog] (khác thẻ với hộp "Chọn một thao tác") → kiểm việc chọn đúng hộp trên cùng.
+  const dlg = document.createElement('div'); dlg.setAttribute('role', 'dialog'); dlg.className = 'overview';
+  document.body.appendChild(dlg);
+  dlg.innerHTML = `<ytcp-icon-button id="close-button" aria-label="Đóng" style="float:right;cursor:pointer">✕</ytcp-icon-button><div class="claims"><div>Video: ${v.title}</div><h2>Tổng quan về thông báo xác nhận quyền sở hữu</h2>
+    <div class="crow"><b>Thông báo xác nhận quyền sở hữu</b><b>Loại</b></div>` +
+    v.claims.map((c, i) => {
+      const done = disputed.some(d => d.video === v.id && d.song === c.song);
+      return `<div class="crow" data-i="${i}"><div><div>${c.song}</div><div>${c.claimant}</div></div>
+        <div><div>Bản quyền</div><div>Âm thanh</div></div>
+        <div>${done ? 'Đang giải trình' : 'Không ảnh hưởng đến video.'}</div>
+        <ytcp-button class="details">Xem chi tiết</ytcp-button>
+        ${done ? '' : '<ytcp-button class="act">Chọn cách giải quyết</ytcp-button>'}</div>`;
+    }).join('') + '</div>';
+  dlg.querySelector('#close-button').onclick = () => dlg.remove();
+  dlg.querySelectorAll('.act').forEach(b => b.onclick = (e) => {
+    const i = Number(b.closest('.crow').dataset.i);
+    wizard(v, v.claims[i]);
+  });
+}
+
+function wizard(v, claim) {
+  const d = document.createElement('tp-yt-paper-dialog'); d.setAttribute('opened', '');
+  document.body.appendChild(d);
+  let step = -1;
+  const btn = (id, label, dis) => `<ytcp-button id="${id}" ${dis ? 'disabled aria-disabled="true"' : ''}>${label}</ytcp-button>`;
+  const render = () => {
+    if (step === -1) {
+      const cards = [['Xóa bài hát', 'Loại bỏ bài hát được xác nhận quyền sở hữu trong khi vẫn giữ các âm thanh khác'],
+        ['Thay thế bài hát', 'Chọn một đoạn âm thanh trong Thư viện âm thanh của YouTube để thay'],
+        ['Cắt bỏ đoạn', 'Cắt bỏ cả phần video và âm thanh của những đoạn bị xác nhận quyền sở hữu'],
+        ['Phản đối', 'Bạn có thể kháng nghị thông báo xác nhận quyền sở hữu nếu có các quyền cần thiết']];
+      d.innerHTML = '<div>Nội dung được sử dụng: ' + claim.song + '</div><h3>Chọn một thao tác</h3>' +
+        cards.map(([t, desc], k) => `<div class="card" data-k="${k}" style="border:1px solid #999;margin:8px;padding:10px"><div class="row"><span class="ic">⚑</span><div class="title">${t}</div></div><div class="desc">${desc}</div></div>`).join('') +
+        // Chữ nút/thẻ ở dạng dấu tách rời (NFD) + ký tự vô hình đầu chữ — regex so chữ thẳng sẽ trượt.
+        btn('cancel', 'Hủy') + btn('next', '\u200b' + 'Tiếp tục'.normalize('NFD'), true);
+      d.querySelector('.card[data-k="3"] .title').textContent = 'Phản đối'.normalize('NFD');
+      d.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => {
+        window.__action = c.querySelector('.title').textContent.normalize('NFC');
+        const n = d.querySelector('#next'); n.removeAttribute('disabled'); n.setAttribute('aria-disabled', 'false');
+      }));
+      // Như Studio thật (đoán): nút chỉ nhận cú bấm rơi vào lớp phủ bên trong, bấm vào vỏ ngoài thì không có gì.
+      d.querySelector('#next').onclick = (e) => { if (!e.composedPath().some((n) => n.tagName === 'YT-TOUCH-FEEDBACK-SHAPE')) { window.__shellClicks = (window.__shellClicks || 0) + 1; return; } if (d.querySelector('#next').getAttribute('aria-disabled') === 'true') return; if (window.__action !== 'Phản đối') { window.__wrongAction = window.__action; return; } step = 0; render(); };
+    } else if (step === 0) {
+      d.innerHTML = '<h3>Giải trình thông báo xác nhận quyền sở hữu</h3><p>Tổng quan quy trình.</p>' + btn('next', 'Tiếp tục');
+      // Bước này chỉ nhận cú bấm thật (isTrusted) → buộc extension dùng chrome.debugger.
+      d.querySelector('#next').onclick = (e) => { if (!e.isTrusted) { window.__untrusted = (window.__untrusted || 0) + 1; return; } window.__trusted = (window.__trusted || 0) + 1; step = 1; render(); };
+    } else if (step === 1) {
+      d.innerHTML = '<h3>Chọn lý do</h3>' +
+        ['Phạm vi sử dụng hợp lý', 'Nội dung gốc', 'Giấy phép'].map(t => `<div class="rcard" style="border:1px solid #aaa;margin:6px;padding:8px"><div class="rt">${t}</div><div class="rd">Mô tả lựa chọn ${t.toLowerCase()} dài một chút cho giống thật</div></div>`).join('') +
+        btn('next', 'Tiếp tục', true);
+      d.querySelectorAll('.rcard').forEach(r => r.onclick = () => {
+        window.__reason = r.querySelector('.rt').textContent;
+        const n = d.querySelector('#next'); n.removeAttribute('disabled'); n.setAttribute('aria-disabled', 'false');
+      });
+      d.querySelector('#next').onclick = (e) => { if (d.querySelector('#next').getAttribute('aria-disabled') === 'true') return; step = 2; render(); };
+    } else if (step === 2) {
+      d.innerHTML = '<h3>Xác nhận</h3>' +
+        '<div role="checkbox" aria-checked="false">Tôi hiểu rằng giải trình gian lận có thể dẫn tới gỡ video</div>' +
+        '<div role="checkbox" aria-checked="false">Tôi tin rằng thông tin trên là chính xác</div>' +
+        '<label>Giải thích lý do<br><textarea id="why" rows="6" cols="80"></textarea></label><br>' +
+        '<label>Nhập tên đầy đủ của bạn làm chữ ký<br><input type="text" id="sig"></label><br>' +
+        btn('back', 'Quay lại') + btn('submit', 'Gửi', true);
+      const check = () => {
+        const ok = [...d.querySelectorAll('[role=checkbox]')].every(x => x.getAttribute('aria-checked') === 'true') &&
+          d.querySelector('#why').value.length > 20 && d.querySelector('#sig').value.length > 1;
+        const s = d.querySelector('#submit');
+        if (ok) { s.removeAttribute('disabled'); s.setAttribute('aria-disabled', 'false'); } else { s.setAttribute('disabled', ''); s.setAttribute('aria-disabled', 'true'); }
+      };
+      d.querySelectorAll('[role=checkbox]').forEach(c => c.onclick = () => { c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); check(); });
+      d.querySelector('#why').oninput = check; d.querySelector('#sig').oninput = check;
+      d.querySelector('#submit').onclick = () => {
+        if (d.querySelector('#submit').getAttribute('aria-disabled') === 'true') return;
+        window.__submitClicks = (window.__submitClicks || 0) + 1;
+        // Hỏi lại trước khi gửi; chỉ khi bấm "Gửi" trong hộp hỏi lại mới ghi nhận.
+        const ask = document.createElement('tp-yt-paper-dialog'); ask.setAttribute('opened', '');
+        ask.style.cssText = 'z-index:50;top:200px;left:200px;width:400px';
+        ask.innerHTML = '<p>Bạn có chắc chắn muốn gửi đơn phản đối này không?</p>' + btn('askCancel', 'Hủy') + btn('askOk', 'Gửi');
+        document.body.appendChild(ask);
+        ask.querySelector('#askCancel').onclick = () => ask.remove();
+        ask.querySelector('#askOk').onclick = () => { ask.remove(); doSubmit(); };
+      };
+      const doSubmit = () => {
+        const sub = store('submitted'); sub.push({ video: v.id, song: claim.song, text: d.querySelector('#why').value, sig: d.querySelector('#sig').value, reason: window.__reason });
+        store('submitted', sub);
+        const dis = store('disputed'); dis.push({ video: v.id, song: claim.song }); store('disputed', dis);
+        // Như Studio: hộp giải trình đóng, hộp claim hiện trạng thái mới.
+        setTimeout(() => { d.remove(); document.querySelectorAll('.overview').forEach((o) => o.remove()); renderClaims(v); }, 500);
+      };
+    }
+  };
+  render();
+}
+</script>
+</body></html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>DistroKid (giả lập để test)</title>
+<style>body{font-family:sans-serif;padding:20px} .entry{padding:10px 0;border-bottom:1px solid #eee}</style></head>
+<body>
+<h1>YouTube allowlist (trang giả lập)</h1>
+<div id="list">
+  <div class="entry">Vol 1. Dấu Chân Trên Lối Cỏ<br>ISRC: QTAF22629497<br><a href="https://www.youtube.com/watch?v=EfiYAyMxb64">https://www.youtube.com/watch?v=EfiYAyMxb64</a></div>
+</div>
+<a href="#" id="addLink">Add a video</a>
+<form id="f" style="display:none" onsubmit="return false">
+  <div style="font-size:10px">Example: https://www.youtube.com/watch?v=dQw4w9WgXcQ</div>
+  <input type="text" id="u" placeholder="YouTube URL" style="width:600px"><br>
+  <select id="s">
+    <option value="">Select the song associated with this video</option>
+    <option value="9495">Vol 1. Khởi Hành Lúc Ban Mai (isrc: QTAF22629495)</option>
+    <option value="9496">Vol 1. Nắng Xiên Qua Khung Cửa (isrc: QTAF22629496)</option>
+    <option value="9497">Vol 1. Dấu Chân Trên Lối Cỏ (isrc: QTAF22629497)</option>
+    <option value="9498">Vol 1. Bóng Mây Ngang Đồi (isrc: QTAF22629498)</option>
+    <option value="9499">Vol 1. Tiếng Mưa Ngoài Hiên Cũ (isrc: QTAF22629499)</option>
+    <option value="9500">Vol 1.Tách Trà Chiều Chủ Nhật (isrc: QTAF22629500)</option>
+    <option value="9501">Vol 7. Phố Nhạt Nắng (isrc: QTAF22629501)</option>
+    <option value="9554">Vol 3. Một Sớm Mai Đầy Nắng Ấm (isrc: QTAFA2639554)</option>
+  </select>
+  <p>Please allow up to a week for YouTube to allowlist the video. Note that this can't be undone.</p>
+  <button type="button" id="done">DONE</button> <button type="button" id="cancel">CANCEL</button>
+</form>
+<script>
+  document.getElementById('addLink').onclick = (e) => { e.preventDefault(); document.getElementById('f').style.display = 'block'; };
+  document.getElementById('done').onclick = () => {
+    const u = document.getElementById('u').value, s = document.getElementById('s');
+    if (!u || !s.value) { alert('missing'); return; }
+    if (!confirm("Are you sure? This can't be undone.")) return;
+    const o = s.options[s.selectedIndex].textContent;
+    const m = o.match(/^(.*) \(isrc: (\w+)\)$/);
+    const d = document.createElement('div'); d.className = 'entry';
+    d.innerHTML = m[1] + '<br>ISRC: ' + m[2] + '<br><a href="' + u + '">' + u + '</a>';
+    document.getElementById('list').appendChild(d);
+    (window.__added = window.__added || []).push({ u, isrc: m[2] });
+    document.getElementById('u').value = ''; s.selectedIndex = 0;
+  };
+</script>
+</body></html>

@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "YT Claim Helper (Music Box)",
+  "version": "1.0.12",
+  "description": "Quét claim bản quyền trên YouTube Studio, điền allowlist DistroKid và giải trình hàng loạt cho nhạc của chính bạn.",
+  "permissions": ["sidePanel", "storage", "tabs", "scripting", "debugger"],
+  "host_permissions": [
+    "https://studio.youtube.com/*",
+    "https://distrokid.com/*",
+    "https://*.distrokid.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Mở YT Claim Helper",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://studio.youtube.com/*"],
+      "js": ["lib/core.js", "lib/selectors.js", "lib/dom.js", "content/studio.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://distrokid.com/*", "https://*.distrokid.com/*"],
+      "js": ["lib/core.js", "lib/selectors.js", "lib/dom.js", "content/distrokid.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
