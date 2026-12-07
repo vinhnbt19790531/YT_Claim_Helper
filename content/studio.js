@@ -262,13 +262,56 @@
     return (document.title || '').replace(/\s*-\s*YouTube Studio\s*$/i, '').trim();
   }
 
+  // Khung cuộn chứa danh sách claim (hàng cuối thường nằm ngoài vùng nhìn, có thể chưa được vẽ ra).
+  function claimScroller() {
+    const rows = findClaimRows();
+    let el = rows.length ? rows[0].parentElement : null;
+    for (; el && el !== document.documentElement; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if (/(auto|scroll|overlay)/.test(oy) && el.scrollHeight > el.clientHeight + 4) return el;
+    }
+    return null;
+  }
+
+  // Cuộn từ đầu xuống cuối khung, mỗi bước gọi visit(rows); visit trả về giá trị thì dừng và trả về giá trị đó.
+  async function sweepClaimRows(visit) {
+    const sc = claimScroller();
+    let hit = visit(findClaimRows());
+    if (hit || !sc) return hit;
+    sc.scrollTop = 0;
+    await sleep(250);
+    const step = Math.max(120, Math.floor(sc.clientHeight * 0.6));
+    for (let i = 0; i < 80; i++) {
+      hit = visit(findClaimRows());
+      if (hit) return hit;
+      const before = sc.scrollTop;
+      sc.scrollTop = before + step;
+      await sleep(250);
+      if (sc.scrollTop === before) { hit = visit(findClaimRows()); break; } // đã tới đáy
+    }
+    return hit;
+  }
+
   async function readClaims(opts) {
     opts = opts || {};
-    const rows = await waitFor(() => { const r = findClaimRows(); return r.length ? r : null; },
+    const first = await waitFor(() => { const r = findClaimRows(); return r.length ? r : null; },
       { timeout: opts.timeout || SEL.timing.waitElement, what: 'bảng claim (không thấy nút "Chọn cách giải quyết"/"Xem chi tiết")', optional: !!opts.optional });
     const videoId = currentVideoId(opts);
     const videoTitle = opts.videoTitle || videoTitleOnPage();
-    const claims = (rows || []).map((r, i) => Object.assign(parseClaimRow(r, i), { videoId, videoTitle }));
+    const claims = [];
+    if (first) {
+      const seen = new Set();
+      await sweepClaimRows((rows) => {
+        for (const r of rows) {
+          const c = parseClaimRow(r, claims.length);
+          const key = c.song + '|' + c.claimant + '|' + c.type;
+          if (c.song && seen.has(key)) continue;
+          seen.add(key);
+          claims.push(Object.assign(c, { videoId, videoTitle }));
+        }
+        return null; // quét hết, không dừng sớm
+      });
+    }
     if (claims.length && claims.every((c) => !c.song)) throw new Error('Thấy hộp claim nhưng không đọc ra tên bài. Hàng đọc được: ' + claims[0].raw);
     return { videoId, videoTitle, claims };
   }
@@ -429,9 +472,13 @@
     }
     const rows = await waitFor(() => { const r = findClaimRows(); return r.length ? r : null; }, { timeout: SEL.timing.waitElement, what: 'bảng claim', optional: true });
     if (!rows) return { status: 'error', stage: 'open', msg: 'Không thấy bảng claim', log };
-    const parsed = rows.map((r, i) => ({ row: r, c: parseClaimRow(r, i) }));
-    let hit = parsed.find((x) => fold(x.c.song) === fold(target.song) && fold(x.c.claimant) === fold(target.claimant));
-    if (!hit) hit = parsed.find((x) => fold(x.c.song) === fold(target.song));
+    const pickHit = (rs) => {
+      const parsed = rs.map((r, i) => ({ row: r, c: parseClaimRow(r, i) }));
+      return parsed.find((x) => fold(x.c.song) === fold(target.song) && fold(x.c.claimant) === fold(target.claimant))
+        || parsed.find((x) => fold(x.c.song) === fold(target.song)) || null;
+    };
+    // Hàng ở cuối danh sách có thể chưa được vẽ: cuộn khung để tìm.
+    const hit = await sweepClaimRows(pickHit);
     if (!hit) return { status: 'error', msg: 'Không thấy claim "' + target.song + '" trên trang', log };
     L('Hàng claim: ' + hit.c.raw.slice(0, 120));
     if (hit.c.status) return { status: 'skip', msg: 'Đã có trạng thái: ' + hit.c.status, log };
