@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YT Claim Helper (Music Box)",
-  "version": "1.0.18",
+  "version": "1.0.20",
   "description": "Quét claim bản quyền trên YouTube Studio, điền allowlist DistroKid và giải trình hàng loạt cho nhạc của chính bạn.",
   "permissions": ["sidePanel", "storage", "tabs", "scripting", "debugger"],
   "host_permissions": [

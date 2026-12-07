@@ -308,7 +308,7 @@
   }
 
   function renderAll() {
-    renderSummary(); renderScanInfo(); renderCatalogInfo(); renderClaims(); renderPreview(); renderDisputeInfo();
+    renderSummary(); renderScanInfo(); renderCatalogInfo(); renderClaims(); renderPreview(); renderDisputeInfo(); syncAllowBtn();
   }
 
   // ---------------- điều khiển tab ----------------
@@ -678,8 +678,11 @@
     all.disabled = !boxes.length; all.checked = !!boxes.length && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
     $('allowCheckCount').textContent = boxes.length ? 'Đã chọn ' + n + '/' + boxes.length + ' bài' : '';
   }
+  // Nút "Thêm vào whitelist" chỉ bấm được sau khi đã Kiểm tra (và ô dán chưa bị sửa lại).
+  function syncAllowBtn() { const b = $('allowBtn'); if (b) b.disabled = !checkState; }
   function renderCheckList() {
     const box = $('allowCheck');
+    syncAllowBtn();
     if (!checkState) { box.replaceChildren(); return; }
     const head = '<label class="ritem" style="grid-template-columns:auto 1fr auto"><input type="checkbox" id="allowCheckAll"><span class="t1">Chọn tất cả</span><span id="allowCheckCount" class="muted"></span></label>';
     box.innerHTML = head + checkState.rows.map((x) => '<label class="ritem' + (x.selectable ? '' : ' disabled') + '" style="grid-template-columns:auto 1fr auto"><input type="checkbox"' + (x.selectable ? ' data-key="' + esc(x.key) + '"' : ' disabled') + '><span class="t1">' + esc(x.title) + '</span>' + badge(x.st[0], x.st[1]) + '</label>').join('');
@@ -822,18 +825,34 @@
   }
 
   // ---------------- BƯỚC 3: giải trình ----------------
-  function reviewDispute(opt) {
+  async function reviewDispute(opt) {
     opt = opt || {};
-    if (!state.items.length) return alert('Chưa có claim. Làm bước 1 trước.');
+    if (opt.real && !state.items.length) return alert('Chưa có claim. Làm bước 1 trước.');
     const st = state.settings;
     if (!st.signature.trim() && /\{signature\}|<\s*chữ\s*ký\s*>/i.test(st.template)) {
       $('tplBox').open = true; $('signature').focus();
       return alert('Hãy nhập chữ ký trước (mục “Nội dung giải trình & chữ ký”).');
     }
+    // Danh sách giải trình = các bài trong hộp claim ĐANG MỞ trên Studio mà nút "Chọn cách giải quyết" còn sáng (không dùng dữ liệu quét cũ).
+    let liveId = '';
+    if (!opt.real) {
+      await run('Đọc hộp claim đang mở', async () => {
+        const tab = await getTab('studio', { here: true });
+        await waitReady(tab.id);
+        const r = await send(tab.id, { type: 'readClaims', timeout: 2500, optional: true }, 30000);
+        if (!r.claims.length) throw new Error('Chưa có hộp claim nào đang mở trên tab Studio.\nRê chuột vào ô “Thông báo” của video → bấm “Xem chi tiết” → khi hộp claim hiện ra thì bấm lại nút này.');
+        if (!r.videoId) throw new Error('Không xác định được video của hộp claim đang mở. Mở hộp claim từ trang Nội dung rồi thử lại.');
+        mergeItems(r.claims.map((c) => Object.assign({}, c, { canDispute: !!c.actionLit })), [r.videoId], false);
+        liveId = r.videoId;
+        await save('items');
+        log('Hộp claim đang mở: ' + r.claims.filter((c) => c.actionLit).length + '/' + r.claims.length + ' bài còn nút giải trình sáng (' + (r.videoTitle || r.videoId) + ')');
+      });
+      if (!liveId) return;
+    }
     // Bước 3 độc lập với bước 2: không có danh sách bài thì mọi claim còn nút giải trình đều tick sẵn;
     // có danh sách bài thì tick sẵn claim khớp bài của bạn, bài lạ / gần đúng vẫn tick tay được.
     const hasCatalog = state.catalog.songs.length > 0;
-    const res = resolved();
+    const res = resolved().filter((c) => !liveId || c.videoId === liveId);
     const ex = existingSet();
     const ok = [], no = [];
     const sel = selectedKeys();
@@ -852,7 +871,7 @@
         checked: eligible && (opt.onlyDry ? !!(prev && prev.status === 'dry') : useSel ? sel.has(c.key) : (!hasCatalog || c.source === 'auto' || c.source === 'manual')),
         t1: c.videoTitle || c.videoId, t2: '🎵 ' + c.song + (c.claimant ? ' – ' + c.claimant : '') + (c.dk ? '  →  ' + c.dk.title : ''), badges: b,
       };
-      (eligible ? ok : no).push(row);
+      if (eligible) ok.push(row); else if (!liveId) no.push(row); // hộp đang mở: chỉ hiện bài còn nút sáng
     }
     const dry = opt.real ? false : st.dryRun;
     openReview({
@@ -860,7 +879,7 @@
       title: opt.real ? 'Gửi thật các mục đã chạy thử OK' : 'Xem lại giải trình',
       note: (useSel ? 'Chỉ tick sẵn các claim bạn đã chọn (' + sel.size + '). ' : '') + (dry ? 'CHẠY THỬ: điền hết các bước, dừng trước nút Gửi, không gửi gì.'
         : 'Giải trình sẽ được GỬI THẬT tới bên claim. Gửi xong không huỷ được.'),
-      groups: [{ name: hasCatalog ? 'Có thể giải trình (bài lạ không tick sẵn)' : 'Có thể giải trình', rows: ok }, { name: 'Không gửi được (đã gửi / không có nút giải trình)', rows: no }],
+      groups: [{ name: hasCatalog ? 'Có thể giải trình (bài lạ không tick sẵn)' : 'Có thể giải trình', rows: ok }].concat(no.length ? [{ name: 'Không gửi được (đã gửi / không có nút giải trình)', rows: no }] : []),
       okLabel: (n) => dry ? 'Chạy thử ' + n + ' claim' : 'Xác nhận gửi ' + n + ' giải trình',
       confirm: dry ? null : (n) => 'GỬI THẬT ' + n + ' giải trình tới bên claim?\nGửi xong không huỷ được. Chỉ gửi claim của đúng bài bạn sở hữu.',
       onOk: (sel) => runDispute(sel.map((r) => r.data), { dry }),
