@@ -9,7 +9,7 @@
   const HAS_TABS = HAS_CHROME && !!chrome.tabs;
 
   const DEFAULT_REASONS = ['Nội dung gốc', 'Original content', 'Tôi sở hữu', 'I own', 'Giấy phép', 'License'];
-  const DEFAULT_SETTINGS = { template: Y.DEFAULT_TEMPLATE, signature: '', fullName: '', reasons: DEFAULT_REASONS.join('\n'), dryRun: true, distrokidUrl: '', stepMode: true };
+  const DEFAULT_SETTINGS = { template: Y.DEFAULT_TEMPLATE, signature: 'Thành Vinh', fullName: 'Thành Vinh', reasons: DEFAULT_REASONS.join('\n'), dryRun: false, realDefault: true, distrokidUrl: '', stepMode: true };
 
   const state = {
     items: [],
@@ -860,15 +860,19 @@
     for (const c of res) {
       const prev = state.results.dispute[c.key];
       const sent = prev && (prev.status === 'ok' || prev.status === 'unknown');
-      const eligible = c.canDispute && !sent;
+      // Hộp đang mở là nguồn đúng: nút còn sáng = Studio chưa nhận, dù lần trước log báo "chưa rõ"/"xong".
+      // Bài "chưa rõ" tick sẵn để gửi lại; bài từng báo "xong" mà còn sáng thì hiện lại nhưng để bạn tự tick.
+      const eligible = c.canDispute && (!sent || !!liveId);
+      const recheck = !!liveId && sent && prev.status === 'ok';
       const allowed = isAllowlisted(c, ex);
       const b = hasCatalog ? [matchBadge(c)] : [];
       if (c.dk && allowed) b.push(['Đã allowlist', 'b-ok']);
       if (prev) b.push([(STATUS[prev.status] || [prev.status])[0] + ' lần trước', (STATUS[prev.status] || [])[1]]);
+      if (liveId && sent) b.push(['nút vẫn sáng → chưa gửi được', 'b-warn']);
       if (!c.canDispute) b.push([c.status || 'Không có nút giải trình', 'b-warn']);
       const row = {
         id: c.key, data: c, disabled: !eligible,
-        checked: eligible && (opt.onlyDry ? !!(prev && prev.status === 'dry') : useSel ? sel.has(c.key) : (!hasCatalog || c.source === 'auto' || c.source === 'manual')),
+        checked: eligible && !recheck && (opt.onlyDry ? !!(prev && prev.status === 'dry') : useSel ? sel.has(c.key) : (!hasCatalog || c.source === 'auto' || c.source === 'manual')),
         t1: c.videoTitle || c.videoId, t2: '🎵 ' + c.song + (c.claimant ? ' – ' + c.claimant : '') + (c.dk ? '  →  ' + c.dk.title : ''), badges: b,
       };
       if (eligible) ok.push(row); else if (!liveId) no.push(row); // hộp đang mở: chỉ hiện bài còn nút sáng
@@ -1028,8 +1032,8 @@
 
   function bind() {
     $('dryRun').addEventListener('change', async (e) => {
-      if (!e.target.checked && !confirm('Tắt chạy thử? Lần chạy tới sẽ BẤM DONE / GỬI THẬT (vẫn có bước xem lại trước khi chạy).')) { e.target.checked = true; return; }
-      state.settings.dryRun = e.target.checked; await save('settings'); renderSummary();
+      if (e.target.checked && !confirm('Bật CHẠY THẬT? Lần chạy tới sẽ BẤM DONE / GỬI THẬT (vẫn có bước xem lại trước khi chạy).')) { e.target.checked = false; return; }
+      state.settings.dryRun = !e.target.checked; await save('settings'); renderSummary();
       log(state.settings.dryRun ? 'Bật chạy thử.' : 'Tắt chạy thử — chế độ CHẠY THẬT.');
     });
     $('stepNext').addEventListener('click', () => releaseStep(true));
@@ -1263,6 +1267,10 @@
   async function init() {
     const s = await storageGet();
     for (const k of KEYS) if (s[k] != null) state[k] = k === 'settings' ? Object.assign({}, DEFAULT_SETTINGS, s[k]) : s[k];
+    // chữ ký đang để trống (cài đặt cũ) thì dùng mặc định
+    for (const f of ['signature', 'fullName']) if (!String(state.settings[f] || '').trim()) state.settings[f] = DEFAULT_SETTINGS[f];
+    // Một lần: đổi mặc định sang CHẠY THẬT (cài đặt cũ đang lưu chế độ chạy thử).
+    if (!state.settings.realDefault) { state.settings.realDefault = true; state.settings.dryRun = false; save('settings'); }
     state.results = Object.assign({ allow: {}, dispute: {} }, state.results);
     state.catalog = Object.assign({ songs: [], existing: [], url: '', readAt: '' }, state.catalog);
     await restoreLog();

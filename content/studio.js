@@ -625,6 +625,11 @@
           if (d !== dlg) return 'closed'; // về lại hộp claim
           return null;
         }, { timeout: 30000, optional: true });
+        if (!done) {
+          const d = topDialog();
+          L('Chẩn đoán — sau 30s hộp vẫn là: ' + (d ? brief(d).slice(0, 40) : '(không có hộp)') + ' | nút: ' + (d ? visibleButtons(d).join(', ') : ''));
+          L('Chẩn đoán — chữ đang hiện: ' + (d ? textOf(d).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 14).join(' / ').slice(0, 500) : ''));
+        }
         if (!done) return { status: 'unknown', msg: 'Đã bấm Gửi nhưng không thấy xác nhận — kiểm tra tay trên Studio', log };
         L(done === 'success' ? 'Studio báo đã gửi' : 'Hộp giải trình đã đóng');
         if (done === 'success') {
