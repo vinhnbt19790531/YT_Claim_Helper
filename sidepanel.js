@@ -446,7 +446,7 @@
   }
 
   // ---------------- khung chạy ----------------
-  const ACTION_BTNS = ['listSongsBtn', 'checkAllowBtn', 'clearScanBtn', 'scanAllBtn', 'scanHereBtn', 'readCatalogBtn', 'allowBtn', 'disputeBtn', 'sendDryBtn', 'loadJsonBtn', 'catalogPasteBtn', 'clearBtn', 'probeBtn'];
+  const ACTION_BTNS = ['listSongsBtn', 'findUnresolvedBtn', 'checkAllowBtn', 'clearScanBtn', 'scanAllBtn', 'scanHereBtn', 'readCatalogBtn', 'allowBtn', 'disputeBtn', 'sendDryBtn', 'loadJsonBtn', 'catalogPasteBtn', 'clearBtn', 'probeBtn'];
   function progress(i, n, text) {
     $('runProg').max = Math.max(n, 1); $('runProg').value = i;
     if (text) $('runText').textContent = (n ? '(' + i + '/' + n + ') ' : '') + text;
@@ -585,6 +585,46 @@
       $('songsList').value = lines.join('\n');
       $('songsInfo').textContent = songNames.length + ' bài còn nút “Chọn cách giải quyết” sáng / ' + r.claims.length + ' claim trong hộp' + (r.videoTitle ? ' · ' + r.videoTitle : '');
       log('Lấy ' + songNames.length + '/' + r.claims.length + ' bài còn sáng của "' + (r.videoTitle || r.videoId || '') + '"');
+    });
+  }
+
+  // Quét cả kênh → liệt kê mọi bài còn claim chưa giải quyết (nút "Chọn cách giải quyết" còn sáng, chưa có trạng thái).
+  async function findUnresolved() {
+    await run('Tìm bài còn claim chưa giải quyết', async () => {
+      const { tab, channelId } = await openContentList();
+      log('Quét cả kênh để tìm claim chưa giải quyết…');
+      // Dừng ngay ở video đầu tiên còn claim chưa xử lý và để nguyên hộp claim đang mở trên Studio.
+      const r = await send(tab.id, { type: 'scanList', stopAtUnresolved: true }, 3600000);
+      log('Đã xem ' + r.scanned + ' video (' + r.pages + ' trang): ' + r.videos.length + ' video có claim, ' + r.errors.length + ' lỗi.');
+      const open = r.claims.filter((c) => c.song && c.actionLit && !c.status);
+      if (r.stoppedAt) {
+        const t = r.stoppedAt.videoTitle || r.stoppedAt.videoId;
+        const mine = open.filter((c) => c.videoId === r.stoppedAt.videoId);
+        $('songsList').value = [Y.videoUrl(r.stoppedAt.videoId), ...mine.map((c) => c.song)].join('\n');
+        songNames = mine.map((c) => c.song);
+        $('songsInfo').textContent = '⏸ Dừng tại video “' + t + '”: ' + mine.length + ' bài chưa xử lý claim. Hộp claim đang mở trên Studio.';
+        log('⏸ Dừng tại "' + t + '" — chưa xử lý: ' + mine.map((c) => c.song).join('; ') + ' (hộp claim để mở trên Studio)');
+        return; // không ghi đè dữ liệu quét: mới quét dở
+      }
+      const byVideo = new Map();
+      for (const c of open) {
+        if (!byVideo.has(c.videoId)) byVideo.set(c.videoId, { title: c.videoTitle, songs: [] });
+        const v = byVideo.get(c.videoId);
+        if (!v.songs.includes(c.song)) v.songs.push(c.song);
+      }
+      const blocks = [...byVideo.entries()].map(([id, v]) => [Y.videoUrl(id), ...v.songs].join('\n'));
+      $('songsList').value = blocks.join('\n\n');
+      songNames = open.map((c) => c.song);
+      const uniq = new Set(open.map((c) => Y.norm ? Y.norm(c.song) : c.song)).size;
+      $('songsInfo').textContent = open.length + ' claim chưa giải quyết · ' + uniq + ' bài khác nhau · ' + byVideo.size + ' video (đã xem ' + r.claims.length + ' claim / ' + r.videos.length + ' video có claim)' +
+        (r.errors.length ? ' · ' + r.errors.length + ' video không đọc được (xem nhật ký)' : '');
+      for (const [id, v] of byVideo) log('• ' + (v.title || id) + ': ' + v.songs.join('; '));
+      for (const e of r.errors) log('✗ ' + (e.videoTitle || e.videoId) + ': ' + e.error);
+      if ((r.unmatched || []).length) {
+        log('ℹ ' + r.unmatched.length + ' video có chữ ở cột Thông báo nhưng không nhận ra là claim (bỏ qua):');
+        for (const u of r.unmatched.slice(0, 30)) log('   – ' + (u.videoTitle || u.videoId) + ' → "' + u.text + '"');
+      }
+      if (!stopFlag && !r.errors.length) { mergeItems(r.claims, r.videos.map((v) => v.videoId), true); state.scanMeta = { scannedAt: new Date().toISOString(), channelId, errors: [] }; await save('items', 'scanMeta'); }
     });
   }
 
@@ -1046,6 +1086,7 @@
     $('scanAllBtn').addEventListener('click', scanAll);
     $('scanHereBtn').addEventListener('click', scanHere);
     $('listSongsBtn').addEventListener('click', listSongs);
+    $('findUnresolvedBtn').addEventListener('click', findUnresolved);
     $('copySongsBtn').addEventListener('click', async () => {
       if (!songNames.length) return alert('Chưa có danh sách bài hát. Bấm “Lấy DS bài hát” trước.');
       const btn = $('copySongsBtn'); // mờ đi một lát rồi sáng lại để biết đã bấm
