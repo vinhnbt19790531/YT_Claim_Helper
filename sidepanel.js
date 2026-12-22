@@ -938,7 +938,6 @@
         : 'Giải trình sẽ được GỬI THẬT tới bên claim. Gửi xong không huỷ được.'),
       groups: [{ name: hasCatalog ? 'Có thể giải trình (bài lạ không tick sẵn)' : 'Có thể giải trình', rows: ok }].concat(no.length ? [{ name: 'Không gửi được (đã gửi / không có nút giải trình)', rows: no }] : []),
       okLabel: (n) => dry ? 'Chạy thử ' + n + ' claim' : 'Xác nhận gửi ' + n + ' giải trình',
-      confirm: dry ? null : (n) => 'GỬI THẬT ' + n + ' giải trình tới bên claim?\nGửi xong không huỷ được. Chỉ gửi claim của đúng bài bạn sở hữu.',
       onOk: (sel) => runDispute(sel.map((r) => r.data), { dry }),
     });
   }

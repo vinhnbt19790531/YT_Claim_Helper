@@ -173,7 +173,7 @@ function check(cond, msg) { console.log((cond ? '  ✔ ' : '  ✖ ') + msg); if 
   check(await panel.locator('#reviewList input:checked').count() === 3, 'hộp xem lại tick đúng 3 mục chạy thử OK');
   const nDlg = panelDialogs.length;
   await panel.click('#reviewOk');
-  check(panelDialogs.slice(nDlg).some((m) => /GỬI THẬT 3/.test(m)), 'hỏi xác nhận lần cuối trước khi gửi thật');
+  check(!panelDialogs.slice(nDlg).some((m) => /GỬI THẬT 3/.test(m)), 'không hỏi xác nhận lại trước khi gửi thật (đã bấm Xác nhận ở hộp xem lại)');
   await waitIdle(240000);
   st = await S();
   const sub = await studio.evaluate(() => JSON.parse(localStorage.getItem('submitted') || '[]'));
