@@ -186,3 +186,11 @@ content/studio.js      quét danh sách video, đọc bảng claim, đi qua hộ
 content/distrokid.js   đọc menu bài + URL đã allowlist, điền URL + chọn bài + bấm DONE
 test/                  test logic (node --test) và test trên trang giả (Playwright)
 ```
+
+## Firefox (≥ 128)
+
+Cùng một mã nguồn chạy được trên Firefox: vào `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → chọn `manifest.json`.
+Bấm icon để bật/tắt sidebar. Firefox sẽ cảnh báo các khoá của Chrome (`side_panel`, quyền `sidePanel`, `debugger`); có thể bỏ qua.
+
+Khác biệt: Firefox không có `chrome.debugger`, nên bước “bấm thật” (cách thử cuối khi nút Studio không nhận cú bấm giả lập)
+không dùng được — các cách bấm khác vẫn chạy. Nếu một nút Studio chỉ nhận chuột thật thì trên Firefox bước đó sẽ báo lỗi.

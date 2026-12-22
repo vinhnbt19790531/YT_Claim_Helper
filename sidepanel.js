@@ -412,7 +412,7 @@
         const m = String(e && e.message || e);
         if (attempt < 3 && /Receiving end|Could not establish|message (port|channel) closed|context invalidated|Trang không phản hồi/i.test(m)) {
           await sleep(700);
-          try { await inject(tabId); } catch (ie) { if (attempt === 2) throw ie; }
+          try { await inject(tabId); } catch (ie) { log('   (nạp content script lỗi: ' + (ie && ie.message || ie) + ')'); if (attempt === 2) throw ie; }
           continue;
         }
         throw e;
@@ -456,7 +456,7 @@
   const dbgTabs = new Set();
   if (HAS_TABS && chrome.debugger) chrome.debugger.onDetach.addListener((src) => dbgTabs.delete(src.tabId));
   async function dbgOp(tabId, m) {
-    if (!chrome.debugger) throw new Error('thiếu quyền debugger — tải lại tiện ích');
+    if (!chrome.debugger) throw new Error('trình duyệt này không hỗ trợ chrome.debugger (Firefox) hoặc thiếu quyền — tải lại tiện ích');
     const t = { tabId };
     if (m.op === 'attach') {
       if (dbgTabs.has(tabId)) return { ok: true, fresh: false };
@@ -605,6 +605,15 @@
         $('songsInfo').textContent = '⏸ Dừng tại video “' + t + '”: ' + mine.length + ' bài chưa xử lý claim. Hộp claim đang mở trên Studio.';
         log('⏸ Dừng tại "' + t + '" — chưa xử lý: ' + mine.map((c) => c.song).join('; ') + ' (hộp claim để mở trên Studio)');
         return; // không ghi đè dữ liệu quét: mới quét dở
+      }
+      if (!open.length) {
+        const msg = (stopFlag ? '⏹ Đã dừng theo yêu cầu' : '✔ Đã quét xong') + ': xem ' + r.scanned + ' video (' + r.pages + ' trang), ' + r.videos.length + ' video có claim — KHÔNG có bài nào còn claim chưa giải quyết.' + (r.errors.length ? ' (' + r.errors.length + ' video không đọc được, xem nhật ký)' : '');
+        $('songsList').value = '';
+        songNames = [];
+        $('songsInfo').textContent = msg;
+        log(msg);
+        for (const e of r.errors) log('✗ ' + (e.videoTitle || e.videoId) + ': ' + e.error);
+        return;
       }
       const byVideo = new Map();
       for (const c of open) {
