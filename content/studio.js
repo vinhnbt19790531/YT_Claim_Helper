@@ -143,15 +143,20 @@
   async function scanList(opts) {
     const maxPages = (opts && opts.maxPages) || 40;
     await waitFor(() => qsaAny(S.videoRow).length, { timeout: SEL.timing.waitElement + 10000, what: 'danh sách video — hãy mở trang "Nội dung" của kênh' });
-    const claims = [], videos = [], errors = [];
-    let scanned = 0, pages = 0;
+    const claims = [], videos = [], errors = [], unmatched = [];
+    let scanned = 0, pages = 0, stoppedAt = null;
     for (;;) {
       await sleep(800);
       await closeDialog();
-      const ids = qsaAny(S.videoRow).map((r) => ({ v: rowVideo(r), has: !!noticeEl(r) })).filter((x) => x.v.id);
+      const ids = qsaAny(S.videoRow).map((r) => ({ v: rowVideo(r), has: !!noticeEl(r), cell: textOf(qsAny(S.restrictionsCell, r) || r) })).filter((x) => x.v.id);
       scanned += ids.length; pages++;
-      for (const { v, has } of ids) {
-        if (!has) continue;
+      for (const { v, has, cell } of ids) {
+        if (!has) {
+          // Ô Thông báo có chữ nhưng không khớp bộ lọc → ghi lại để biết Studio ghi gì.
+          const t = (cell || '').replace(/\s+/g, ' ').trim();
+          if (t && !/^[—–-]+$/.test(t) && t.length < 120) unmatched.push({ videoId: v.id, videoTitle: v.title, text: t.slice(0, 80) });
+          continue;
+        }
         if (stopRequested) break;
         progress('Trang ' + pages + ': ' + (v.title || v.id));
         try {
@@ -159,19 +164,25 @@
           if (!row) throw new Error('hàng biến mất');
           const d = await openClaimsDialog(row);
           await sleep(500);
-          const list = findClaimRows(d).map((r, i) => Object.assign(parseClaimRow(r, i), { videoId: v.id, videoTitle: v.title }));
+          // Dùng readClaims để cuộn hết khung (claim ở cuối danh sách có thể chưa được vẽ ra).
+          const list = (await readClaims({ videoId: v.id, videoTitle: v.title, timeout: 4000 })).claims;
           if (!list.length || list.every((c) => !c.song)) throw new Error('Mở được hộp claim nhưng không đọc ra tên bài. Hàng đọc được: ' + (list[0] ? list[0].raw : '(trống)'));
           claims.push(...list);
           videos.push({ videoId: v.id, videoTitle: v.title, count: list.length });
+          // Chế độ "dừng ở video đầu tiên còn claim chưa xử lý": giữ nguyên hộp claim đang mở, không đóng.
+          if (opts && opts.stopAtUnresolved && list.some((c) => c.song && c.actionLit && !c.status)) {
+            stoppedAt = { videoId: v.id, videoTitle: v.title };
+            break;
+          }
         } catch (e) {
           errors.push({ videoId: v.id, videoTitle: v.title, error: String(e.message || e) });
         }
         await closeDialog();
         await sleep(400);
       }
-      if (stopRequested || pages >= maxPages || !(await nextPage())) break;
+      if (stoppedAt || stopRequested || pages >= maxPages || !(await nextPage())) break;
     }
-    return { claims, videos, errors, scanned, pages };
+    return { claims, videos, errors, unmatched, stoppedAt, scanned, pages };
   }
 
   // ---------------- Bảng claim ----------------
