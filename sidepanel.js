@@ -598,6 +598,7 @@
 
   // ---------------- BƯỚC 2: DistroKid ----------------
   // Ưu tiên tab DistroKid bạn đang mở sẵn (trang allowlist trước); chưa có thì mở theo cài đặt "Chạy ở".
+  const ALLOW_URL = 'https://distrokid.com/youtubeAllowlist/?ref=globalmenu';
   async function distrokidTab({ reload = false, quiet = false } = {}) {
     const open = HAS_TABS ? (await chrome.tabs.query({ url: SITES.distrokid.patterns }))
       .sort((a, b) => (/youtube/i.test(b.url || '') - /youtube/i.test(a.url || '')) || ((b.lastAccessed || 0) - (a.lastAccessed || 0))) : [];
@@ -609,6 +610,18 @@
     }
     log('Chưa có tab DistroKid nào đang mở → mở trang allowlist.');
     return getTab('distrokid');
+  }
+
+  // Nút "Mở màn hình giải trình": chuyển tab DistroKid (đang mở sẵn hoặc mở mới) tới trang allowlist.
+  async function openAllowPage() {
+    const open = HAS_TABS ? (await chrome.tabs.query({ url: SITES.distrokid.patterns }))
+      .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)) : [];
+    if (open.length) {
+      await chrome.tabs.update(open[0].id, { url: ALLOW_URL, active: true });
+      if (open[0].windowId != null) chrome.windows.update(open[0].windowId, { focused: true }).catch(() => {});
+    } else {
+      await chrome.tabs.create({ url: ALLOW_URL });
+    }
   }
 
   async function readCatalog() {
@@ -1180,6 +1193,7 @@
     });
     $('allowBtn').addEventListener('click', reviewAllow);
     $('checkAllowBtn').addEventListener('click', checkAllow);
+    $('openAllowBtn').addEventListener('click', () => openAllowPage().catch((e) => alert(String(e.message || e))));
     $('catalogPaste').addEventListener('input', () => { if (checkState) { checkState = null; renderCheckList(); $('allowCheckInfo').textContent = ''; } }); // ô dán đổi → kết quả kiểm tra cũ không còn đúng
     $('delShownBtn').addEventListener('click', async () => {
       const list = shownClaims();
