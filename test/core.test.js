@@ -85,3 +85,8 @@ test('video id từ URL', () => {
   assert.strictEqual(Y.videoIdFromUrl('/video/EfiYAyMxb64/edit'), 'EfiYAyMxb64');
   assert.strictEqual(Y.videoIdFromUrl('https://studio.youtube.com/video/EfiYAyMxb64/copyright'), 'EfiYAyMxb64');
 });
+
+test('cột Thông báo: nhận cả "Ineligible …"', () => {
+  const re = require('../lib/selectors.js').SEL.studio.copyrightRestrictionText;
+  for (const t of ['Ineligible to earn', 'Ineligible to monetize', 'Không đủ điều kiện', 'Copyright']) assert.ok(re.test(t), t);
+});
